@@ -27,6 +27,7 @@ public class SquareSelector<T> extends JComponent {
 	private Point mousePoint = new Point( -1, -1 );
 	private Rectangle currentRect = null;
 	private boolean paintDescription = false;
+	private double scale = 1.0;
 
 
 	public SquareSelector() {
@@ -41,7 +42,14 @@ public class SquareSelector<T> extends JComponent {
 		this.squareRegionCoordMap.putAll( squareRegionCoordMap );
 	}
 
+	public void setScale( double scale ) {
+		this.scale = Math.max( 0.01, scale );
+		this.repaint();
+	}
+
 	public void setMousePoint( int x, int y ) {
+		if ( x >= 0 ) x = (int)(x / scale);
+		if ( y >= 0 ) y = (int)(y / scale);
 		if ( mousePoint.x != x || mousePoint.y != y ) {
 			mousePoint.x = x;
 			mousePoint.y = y;
@@ -56,11 +64,26 @@ public class SquareSelector<T> extends JComponent {
 				}
 			}
 			if ( newRect != currentRect ) {
-				if ( currentRect != null ) this.repaint( currentRect );
+				repaintRectangle( currentRect );
 				currentRect = newRect;
-				if ( currentRect != null ) this.repaint( currentRect );
+				repaintRectangle( currentRect );
 			}
 		}
+	}
+
+	private Rectangle getScaledRectangle( Rectangle rectangle ) {
+		if ( rectangle == null ) return null;
+		return new Rectangle(
+			(int)(rectangle.x*scale),
+			(int)(rectangle.y*scale),
+			(int)Math.ceil( rectangle.width*scale ),
+			(int)Math.ceil( rectangle.height*scale )
+		);
+	}
+
+	private void repaintRectangle( Rectangle rectangle ) {
+		Rectangle scaled = getScaledRectangle( rectangle );
+		if ( scaled != null ) repaint( scaled );
 	}
 
 	public T getSquareCoord() {
@@ -81,6 +104,15 @@ public class SquareSelector<T> extends JComponent {
 			int centerX = currentRect.x + currentRect.width/2;
 			int centerY = currentRect.y + currentRect.height/2;
 			result = new Point( centerX, centerY );
+		}
+		return result;
+	}
+
+	public Point getScaledSquareCenter() {
+		Point result = getSquareCenter();
+		if ( result != null ) {
+			result.x = (int)(result.x * scale);
+			result.y = (int)(result.y * scale);
 		}
 		return result;
 	}
@@ -144,10 +176,11 @@ public class SquareSelector<T> extends JComponent {
 		if ( currentRect != null ) {
 			Color squareColor = squareCriteria.getSquareColor( this, getSquareCoord() );
 			if ( squareColor != null ) {
+				Rectangle screenRect = getScaledRectangle( currentRect );
 				g2d.setColor( squareColor );
-				g2d.drawRect( currentRect.x, currentRect.y, (currentRect.width-1), (currentRect.height-1) );
-				g2d.drawRect( currentRect.x+1, currentRect.y+1, (currentRect.width-1)-2, (currentRect.height-1)-2 );
-				g2d.drawRect( currentRect.x+2, currentRect.y+2, (currentRect.width-1)-4, (currentRect.height-1)-4 );
+				g2d.drawRect( screenRect.x, screenRect.y, (screenRect.width-1), (screenRect.height-1) );
+				g2d.drawRect( screenRect.x+1, screenRect.y+1, (screenRect.width-1)-2, (screenRect.height-1)-2 );
+				g2d.drawRect( screenRect.x+2, screenRect.y+2, (screenRect.width-1)-4, (screenRect.height-1)-4 );
 			}
 		}
 

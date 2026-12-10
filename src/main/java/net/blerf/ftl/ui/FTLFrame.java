@@ -134,6 +134,8 @@ public class FTLFrame extends JFrame implements ActionListener, Statusbar, Threa
 	private Thread.UncaughtExceptionHandler previousUncaughtExceptionHandler = null;
 
 	private List<JButton> updatesButtonList = new ArrayList<JButton>();
+	private List<JCheckBoxMenuItem> darkModeItemList = new ArrayList<JCheckBoxMenuItem>();
+	private boolean updatingThemeSetting = false;
 	private Runnable updatesCallback;
 
 	private ImageIcon openIcon;
@@ -153,6 +155,7 @@ public class FTLFrame extends JFrame implements ActionListener, Statusbar, Threa
 	private JButton profileDumpBtn;
 
 	private JTabbedPane profileTabsPane;
+	private JTabbedPane tasksPane;
 	private ProfileShipUnlockPanel profileShipUnlockPanel;
 	private ProfileGeneralAchievementsPanel profileGeneralAchsPanel;
 	private ProfileGeneralStatsPanel profileGeneralStatsPanel;
@@ -230,7 +233,7 @@ public class FTLFrame extends JFrame implements ActionListener, Statusbar, Threa
 		JPanel contentPane = new JPanel( new BorderLayout() );
 		this.setContentPane( contentPane );
 
-		JTabbedPane tasksPane = new JTabbedPane();
+		tasksPane = new JTabbedPane();
 		contentPane.add( tasksPane, BorderLayout.CENTER );
 
 		JPanel profilePane = new JPanel( new BorderLayout() );
@@ -524,12 +527,20 @@ public class FTLFrame extends JFrame implements ActionListener, Statusbar, Threa
 		final JPopupMenu settingsMenu = new JPopupMenu();
 		final JCheckBoxMenuItem darkModeItem = new JCheckBoxMenuItem( "Dark Mode" );
 		darkModeItem.setSelected( "true".equals( appConfig.getProperty( EditorConfig.DARK_MODE, "false" ) ) );
+		darkModeItemList.add( darkModeItem );
 		settingsMenu.add( darkModeItem );
 
 		darkModeItem.addItemListener(new java.awt.event.ItemListener() {
 			@Override
 			public void itemStateChanged( java.awt.event.ItemEvent e ) {
+				if ( updatingThemeSetting ) return;
+
 				boolean darkMode = darkModeItem.isSelected();
+				updatingThemeSetting = true;
+				for ( JCheckBoxMenuItem item : darkModeItemList ) {
+					item.setSelected( darkMode );
+				}
+				updatingThemeSetting = false;
 				appConfig.setProperty( EditorConfig.DARK_MODE, Boolean.toString( darkMode ) );
 				applyApplicationTheme( darkMode );
 			}
@@ -596,21 +607,15 @@ public class FTLFrame extends JFrame implements ActionListener, Statusbar, Threa
 			profileChooser.setDialogTitle( "Open Profile" );
 			int chooserResponse = profileChooser.showOpenDialog( FTLFrame.this );
 			File chosenFile = profileChooser.getSelectedFile();
-			boolean sillyMistake = false;
 
-			if ( chooserResponse == JFileChooser.APPROVE_OPTION ) {
-				List<String> sillyNames = new ArrayList<String>();
-				sillyNames.add( "continue.sav" );
-				sillyNames.add( "data.dat" );
-				sillyNames.add( "resource.dat" );
-
-				if ( sillyNames.contains( chosenFile.getName() ) ) {
-					int sillyResponse = JOptionPane.showConfirmDialog( FTLFrame.this, "Warning: What you are attempting makes no sense.\n\nThis is the Profile tab, and you're opening \""+ chosenFile.getName() +"\" instead of \"ae_prof.sav\" or \"prof.sav\".\n\nAre you sure you know what you're doing?", "Really!?", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE );
-					if ( sillyResponse != JOptionPane.YES_OPTION ) sillyMistake = true;
-				}
+			if ( chooserResponse == JFileChooser.APPROVE_OPTION &&
+				 "continue.sav".equalsIgnoreCase( chosenFile.getName() ) ) {
+				tasksPane.setSelectedIndex( tasksPane.indexOfTab( "Saved Game" ) );
+				openGameState( chosenFile );
+				return;
 			}
 
-			if ( chooserResponse == JFileChooser.APPROVE_OPTION && !sillyMistake ) {
+			if ( chooserResponse == JFileChooser.APPROVE_OPTION ) {
 				FileInputStream in = null;
 				StringBuilder hexBuf = new StringBuilder();
 				boolean hashFailed = false;
@@ -914,83 +919,7 @@ public class FTLFrame extends JFrame implements ActionListener, Statusbar, Threa
 			}
 
 			if ( chooserResponse == JFileChooser.APPROVE_OPTION && !sillyMistake ) {
-				FileInputStream in = null;
-				StringBuilder hexBuf = new StringBuilder();
-				Exception exception = null;
-
-				try {
-					log.info( "Reading game state: "+ chosenFile.getAbsolutePath() );
-
-					in = new FileInputStream( chosenFile );
-
-					// Read the content in advance, in case an error occurs.
-					byte[] buf = new byte[4096];
-					int len = 0;
-					while ( (len = in.read( buf )) >= 0 ) {
-						for ( int i=0; i < len; i++ ) {
-							hexBuf.append( String.format( "%02x", buf[i] ) );
-							if ( (i+1) % 32 == 0 ) {
-								hexBuf.append( "\n" );
-							}
-						}
-					}
-					in.getChannel().position( 0 );
-
-					SavedGameParser parser = new SavedGameParser();
-					SavedGameParser.SavedGameState gs = parser.readSavedGame( in );
-					loadGameState( gs );
-					gameStateHex = hexBuf;
-
-					log.debug( "Game state read successfully" );
-
-					if ( gameState.getMysteryList().size() > 0 ) {
-						StringBuilder musteryBuf = new StringBuilder();
-						musteryBuf.append( "This file contains unexpected mystery bytes!\n" );
-						boolean first = true;
-						for ( MysteryBytes m : gameState.getMysteryList() ) {
-							if ( first ) { first = false; }
-							else { musteryBuf.append( ",\n" ); }
-							musteryBuf.append( m.toString().replaceAll( "(^|\n)(.+)", "$1  $2") );
-						}
-						log.warn( musteryBuf.toString() );
-					}
-				}
-				catch ( FileNotFoundException f ) {
-					// Don't log a whole stack trace.
-					log.error( String.format( "Reading game state (\"%s\") failed: %s", chosenFile.getName(), f.getMessage() ) );
-					showErrorDialog( String.format( "Reading game state (\"%s\") failed:\n%s", chosenFile.getName(), f.getMessage() ) );
-					// Nothing more to do.
-				}
-				catch ( Exception f ) {
-					log.error( String.format( "Reading game state (\"%s\") failed", chosenFile.getName() ), f );
-					showErrorDialog( String.format( "Error reading game state (\"%s\"):\n%s: %s", chosenFile.getName(), f.getClass().getSimpleName(), f.getMessage() ) );
-					exception = f;
-				}
-				finally {
-					try {if ( in != null ) in.close();}
-					catch ( IOException f ) {}
-				}
-
-				if ( exception != null ) {
-
-					BugReportDialog reportDlg = new BugReportDialog( FTLFrame.this );
-					reportDlg.getMessageEditor().addHyperlinkListener( linkListener );
-					reportDlg.getMessageEditor().setTransferHandler( new HTMLEditorTransferHandler() );
-
-					reportDlg.setHtmlMessage( "Your saved game could not be interpreted correctly.<br/>" );
-					reportDlg.setHtmlInstructions( bugReportInstructions );
-					reportDlg.setReportTitle( "Game State Read Error" );
-					reportDlg.setAppDescription( "Editor", ""+ appVersion );
-
-					reportDlg.setException( exception );
-
-					if ( hexBuf.length() > 0 ) {
-						reportDlg.setAttachment( hexBuf, chosenFile.getName() );
-					}
-
-					reportDlg.build();
-					reportDlg.setVisible( true );
-				}
+				openGameState( chosenFile );
 			}
 		}
 		else if ( source == gameStateSaveBtn ) {
@@ -1150,6 +1079,81 @@ public class FTLFrame extends JFrame implements ActionListener, Statusbar, Threa
 					catch ( IOException f ) {}
 				}
 			}
+		}
+	}
+
+	private void openGameState( File chosenFile ) {
+		FileInputStream in = null;
+		StringBuilder hexBuf = new StringBuilder();
+		Exception exception = null;
+
+		try {
+			log.info( "Reading game state: "+ chosenFile.getAbsolutePath() );
+
+			in = new FileInputStream( chosenFile );
+
+			byte[] buf = new byte[4096];
+			int len = 0;
+			while ( (len = in.read( buf )) >= 0 ) {
+				for ( int i=0; i < len; i++ ) {
+					hexBuf.append( String.format( "%02x", buf[i] ) );
+					if ( (i+1) % 32 == 0 ) {
+						hexBuf.append( "\n" );
+					}
+				}
+			}
+			in.getChannel().position( 0 );
+
+			SavedGameParser parser = new SavedGameParser();
+			SavedGameParser.SavedGameState gs = parser.readSavedGame( in );
+			loadGameState( gs );
+			gameStateHex = hexBuf;
+
+			log.debug( "Game state read successfully" );
+
+			if ( gameState.getMysteryList().size() > 0 ) {
+				StringBuilder mysteryBuf = new StringBuilder();
+				mysteryBuf.append( "This file contains unexpected mystery bytes!\n" );
+				boolean first = true;
+				for ( MysteryBytes m : gameState.getMysteryList() ) {
+					if ( first ) { first = false; }
+					else { mysteryBuf.append( ",\n" ); }
+					mysteryBuf.append( m.toString().replaceAll( "(^|\n)(.+)", "$1  $2") );
+				}
+				log.warn( mysteryBuf.toString() );
+			}
+		}
+		catch ( FileNotFoundException f ) {
+			log.error( String.format( "Reading game state (\"%s\") failed: %s", chosenFile.getName(), f.getMessage() ) );
+			showErrorDialog( String.format( "Reading game state (\"%s\") failed:\n%s", chosenFile.getName(), f.getMessage() ) );
+		}
+		catch ( Exception f ) {
+			log.error( String.format( "Reading game state (\"%s\") failed", chosenFile.getName() ), f );
+			showErrorDialog( String.format( "Error reading game state (\"%s\"):\n%s: %s", chosenFile.getName(), f.getClass().getSimpleName(), f.getMessage() ) );
+			exception = f;
+		}
+		finally {
+			try {if ( in != null ) in.close();}
+			catch ( IOException f ) {}
+		}
+
+		if ( exception != null ) {
+			BugReportDialog reportDlg = new BugReportDialog( FTLFrame.this );
+			reportDlg.getMessageEditor().addHyperlinkListener( linkListener );
+			reportDlg.getMessageEditor().setTransferHandler( new HTMLEditorTransferHandler() );
+
+			reportDlg.setHtmlMessage( "Your saved game could not be interpreted correctly.<br/>" );
+			reportDlg.setHtmlInstructions( bugReportInstructions );
+			reportDlg.setReportTitle( "Game State Read Error" );
+			reportDlg.setAppDescription( "Editor", ""+ appVersion );
+			reportDlg.setException( exception );
+
+			if ( hexBuf.length() > 0 ) {
+				reportDlg.setAttachment( hexBuf, chosenFile.getName() );
+			}
+
+			reportDlg.build();
+			reportDlg.setVisible( true );
 		}
 	}
 

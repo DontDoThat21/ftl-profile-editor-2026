@@ -121,7 +121,7 @@ public class DoorSprite extends JComponent implements ReferenceSprite<DoorState>
 				int rY = currentFrame.y;
 				int rW = doorAtlas.getFrameWidth();
 				int rH = doorAtlas.getFrameHeight();
-				g2d.drawImage( doorAtlas.getSheetImage(), -rW/2, -rH/2, -rW/2+rW-1, -rH/2+rH-1, rX, rY, rX+rW-1, rY+rH-1, this );
+				g2d.drawImage( doorAtlas.getSheetImage(), -w/2, -h/2, w/2, h/2, rX, rY, rX+rW-1, rY+rH-1, this );
 			}
 			else {
 				g2d.setColor( dummyColor );

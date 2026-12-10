@@ -18,6 +18,8 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
+import java.awt.event.ContainerAdapter;
+import java.awt.event.ContainerEvent;
 import java.awt.event.ItemEvent;
 import java.awt.event.ItemListener;
 import java.awt.event.KeyEvent;
@@ -25,9 +27,12 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
 import java.awt.event.MouseMotionAdapter;
+import java.awt.event.MouseWheelEvent;
+import java.awt.event.MouseWheelListener;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.ListIterator;
 import java.util.Map;
@@ -38,7 +43,6 @@ import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComponent;
-import javax.swing.ImageIcon;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
@@ -179,6 +183,7 @@ public class SavedGameFloorplanPanel extends JPanel {
 
 	private JLayeredPane shipPanel = null;
 	private StatusViewport shipViewport = null;
+	private JScrollPane shipScroll = null;
 	private JPanel sidePanel = null;
 	private JScrollPane sideScroll = null;
 
@@ -188,6 +193,8 @@ public class SavedGameFloorplanPanel extends JPanel {
 
 	private ShipBundle selectedCrewBundle = null;
 	private SpriteReference<CrewState> selectedCrewRef = null;
+	private double shipZoom = 1.0;
+	private Map<Component, Rectangle> logicalComponentBounds = new IdentityHashMap<Component, Rectangle>();
 
 
 
@@ -199,6 +206,22 @@ public class SavedGameFloorplanPanel extends JPanel {
 		shipPanel.setOpaque( true );
 		applyTheme();
 		shipPanel.setPreferredSize( new Dimension( 50, 50 ) );
+		shipPanel.addContainerListener(new ContainerAdapter() {
+			@Override
+			public void componentAdded( ContainerEvent e ) {
+				final Component added = e.getChild();
+				SwingUtilities.invokeLater(new Runnable() {
+					@Override
+					public void run() {
+						registerNewLogicalBounds( added );
+					}
+				});
+			}
+			@Override
+			public void componentRemoved( ContainerEvent e ) {
+				logicalComponentBounds.remove( e.getChild() );
+			}
+		});
 
 		sidePanel = new JPanel();
 		sidePanel.setLayout( new BoxLayout( sidePanel, BoxLayout.Y_AXIS ) );
@@ -644,12 +667,24 @@ public class SavedGameFloorplanPanel extends JPanel {
 		gridC.weighty = 1.0;
 		gridC.gridx = 0;
 		gridC.gridy = 0;
-		JScrollPane shipScroll = new JScrollPane();
+		shipScroll = new JScrollPane();
 		shipScroll.setVerticalScrollBarPolicy( JScrollPane.VERTICAL_SCROLLBAR_ALWAYS );
 		shipScroll.setHorizontalScrollBarPolicy( JScrollPane.HORIZONTAL_SCROLLBAR_ALWAYS );
 		shipScroll.getVerticalScrollBar().setUnitIncrement( 14 );
 		shipScroll.setViewport( shipViewport );
 		shipScroll.setViewportView( shipPanel );
+		shipScroll.addMouseWheelListener(new MouseWheelListener() {
+			@Override
+			public void mouseWheelMoved( MouseWheelEvent e ) {
+				if ( !e.isControlDown() || e.getWheelRotation() == 0 ) return;
+
+				e.consume();
+				Component source = e.getComponent();
+				Point anchor = SwingUtilities.convertPoint( source, e.getPoint(), shipViewport );
+				double factor = Math.pow( 1.1, -e.getWheelRotation() );
+				setShipZoom( shipZoom * factor, anchor );
+			}
+		});
 		centerPanel.add( shipScroll, gridC );
 
 		gridC.insets = new Insets( 4, 4, 4, 4 );
@@ -688,6 +723,75 @@ public class SavedGameFloorplanPanel extends JPanel {
 		if ( floorplanBackground == null ) floorplanBackground = new Color( 212, 208, 200 );
 		shipPanel.setBackground( floorplanBackground );
 		shipPanel.repaint();
+	}
+
+	private void registerLogicalBounds( Component c ) {
+		if ( c == defaultSelector || c == miscSelector || c == squareSelector ) return;
+		Rectangle bounds = c.getBounds();
+		if ( bounds.width <= 0 || bounds.height <= 0 ) return;
+		if ( logicalComponentBounds.containsKey( c ) ) return;
+
+		logicalComponentBounds.put( c, new Rectangle(
+			(int)Math.round( bounds.x / shipZoom ),
+			(int)Math.round( bounds.y / shipZoom ),
+			(int)Math.round( bounds.width / shipZoom ),
+			(int)Math.round( bounds.height / shipZoom )
+		) );
+		applyComponentZoom( c );
+	}
+
+	private void registerNewLogicalBounds( Component c ) {
+		if ( c == defaultSelector || c == miscSelector || c == squareSelector ) return;
+		Rectangle bounds = c.getBounds();
+		if ( bounds.width <= 0 || bounds.height <= 0 ) return;
+		if ( logicalComponentBounds.containsKey( c ) ) return;
+
+		logicalComponentBounds.put( c, new Rectangle( bounds ) );
+		applyComponentZoom( c );
+	}
+
+	private void applyComponentZoom( Component c ) {
+		Rectangle bounds = logicalComponentBounds.get( c );
+		if ( bounds == null ) return;
+		c.setBounds(
+			(int)Math.round( bounds.x * shipZoom ),
+			(int)Math.round( bounds.y * shipZoom ),
+			Math.max( 1, (int)Math.round( bounds.width * shipZoom ) ),
+			Math.max( 1, (int)Math.round( bounds.height * shipZoom ) )
+		);
+	}
+
+	private void setShipZoom( double zoom, final Point anchor ) {
+		double newZoom = Math.max( 0.5, Math.min( 3.0, zoom ) );
+		if ( Math.abs( newZoom - shipZoom ) < 0.001 ) return;
+
+		final double oldZoom = shipZoom;
+		Point oldView = shipViewport.getViewPosition();
+		final int contentX = (int)Math.round( (oldView.x + anchor.x) / oldZoom );
+		final int contentY = (int)Math.round( (oldView.y + anchor.y) / oldZoom );
+
+		for ( Component c : shipPanel.getComponents() ) {
+			registerLogicalBounds( c );
+		}
+		shipZoom = newZoom;
+		for ( Component c : shipPanel.getComponents() ) {
+			applyComponentZoom( c );
+		}
+		squareSelector.setScale( shipZoom );
+		fitViewToViewport();
+		shipPanel.revalidate();
+		shipViewport.repaint();
+		shipViewport.setStatusString( String.format( "Zoom: %d%% (Ctrl+Scroll)", Math.round( shipZoom*100 ) ) );
+
+		SwingUtilities.invokeLater(new Runnable() {
+			@Override
+			public void run() {
+				shipViewport.setViewPosition( new Point(
+					Math.max( 0, (int)Math.round( contentX * shipZoom ) - anchor.x ),
+					Math.max( 0, (int)Math.round( contentY * shipZoom ) - anchor.y )
+				) );
+			}
+		});
 	}
 
 	private void addBundle( ShipBundle shipBundle, ShipState shipState, boolean playerControlled ) {
@@ -773,25 +877,25 @@ public class SavedGameFloorplanPanel extends JPanel {
 		}
 
 		// Hull.
-		JLabel baseLbl = new JLabel();
+		JLabel baseLbl = new ScaledImageLabel();
 		baseLbl.setOpaque( false );
 		baseLbl.setSize( shipChassis.getImageBounds().w, shipChassis.getImageBounds().h );
 		baseLbl.setLocation( shipBundle.getLayoutX() + shipChassis.getImageBounds().x, shipBundle.getLayoutY() + shipChassis.getImageBounds().y );
 		shipPanel.add( baseLbl, BASE_LAYER );
 
 		BufferedImage baseImage = spriteImageProvider.getShipBaseImage( shipGfxBaseName, shipChassis.getImageBounds().w, shipChassis.getImageBounds().h );
-		baseLbl.setIcon( new ImageIcon( baseImage ) );
+		((ScaledImageLabel)baseLbl).setImage( baseImage );
 		shipBundle.setBaseLbl( baseLbl );
 
 		// Floor.
-		JLabel floorLbl = new JLabel();
+		JLabel floorLbl = new ScaledImageLabel();
 		floorLbl.setOpaque( false );
 		floorLbl.setLocation( shipBundle.getLayoutX() + shipChassis.getImageBounds().x, shipBundle.getLayoutY() + shipChassis.getImageBounds().y );
 		shipPanel.add( floorLbl, FLOOR_LAYER );
 
 		BufferedImage floorImage = spriteImageProvider.getShipFloorImage( shipGfxBaseName );
 		if ( floorImage != null ) {
-			floorLbl.setIcon( new ImageIcon( floorImage ) );
+			((ScaledImageLabel)floorLbl).setImage( floorImage );
 			floorLbl.setSize( floorImage.getWidth(), floorImage.getHeight() );
 
 			if ( shipChassis.getOffsets() != null ) {
@@ -1051,6 +1155,10 @@ public class SavedGameFloorplanPanel extends JPanel {
 	}
 
 	public void setGameState( SavedGameParser.SavedGameState gameState ) {
+		shipZoom = 1.0;
+		logicalComponentBounds.clear();
+		squareSelector.setScale( shipZoom );
+
 		defaultSelector.setVisible( false );
 		defaultSelector.setMousePoint( -1, -1 );
 		defaultSelector.clearSpriteLists();
@@ -1355,6 +1463,7 @@ public class SavedGameFloorplanPanel extends JPanel {
 		defaultSelector.setSize( desiredWidth, desiredHeight );
 		miscSelector.setSize( desiredWidth, desiredHeight );
 		squareSelector.setSize( desiredWidth, desiredHeight );
+		squareSelector.setScale( shipZoom );
 	}
 
 	private void selectRoom() {
@@ -1385,9 +1494,13 @@ public class SavedGameFloorplanPanel extends JPanel {
 	}
 
 	private boolean showRoomEditorAt( Point point ) {
+		Point modelPoint = new Point(
+			(int)Math.round( point.x / shipZoom ),
+			(int)Math.round( point.y / shipZoom )
+		);
 		for ( ShipBundle bundle : shipBundles ) {
 			for ( Map.Entry<Rectangle, FloorplanCoord> entry : bundle.getSquareRegionCoordMap().entrySet() ) {
-				if ( entry.getKey().contains( point ) ) {
+				if ( entry.getKey().contains( modelPoint ) ) {
 					FloorplanCoord squareCoord = entry.getValue();
 					SpriteReference<RoomState> roomRef = bundle.getRoomRefs().get( squareCoord.roomId );
 					showRoomEditor( bundle, roomRef, squareCoord.squareId );
@@ -1841,7 +1954,7 @@ public class SavedGameFloorplanPanel extends JPanel {
 			public boolean squareSelected( SquareSelector squareSelector, FloorplanCoord squareCoord ) {
 				ShipBundle shipBundle = shipBundles.get( squareCoord.bundleId );
 
-				Point center = squareSelector.getSquareCenter();
+				Point center = squareSelector.getScaledSquareCenter();
 				CrewSprite mobileSprite = mobileRef.getSprite( CrewSprite.class );
 
 				int oldSpriteRoomId = shipBundle.getSpriteRoomId( mobileSprite );  // Actual sprite location, if walking.
@@ -1849,8 +1962,15 @@ public class SavedGameFloorplanPanel extends JPanel {
 				mobileSprite.setLocation( center.x - mobileSprite.getSize().width/2, center.y - mobileSprite.getSize().height/2 );
 				mobileRef.get().setRoomId( squareCoord.roomId );
 				mobileRef.get().setRoomSquare( squareCoord.squareId );
-				mobileRef.get().setSpriteX( center.x - shipBundle.getOriginX() );
-				mobileRef.get().setSpriteY( center.y - shipBundle.getOriginY() );
+				mobileRef.get().setSpriteX( (int)Math.round( center.x / shipZoom ) - shipBundle.getOriginX() );
+				mobileRef.get().setSpriteY( (int)Math.round( center.y / shipZoom ) - shipBundle.getOriginY() );
+				Rectangle scaledBounds = mobileSprite.getBounds();
+				logicalComponentBounds.put( mobileSprite, new Rectangle(
+					(int)Math.round( scaledBounds.x / shipZoom ),
+					(int)Math.round( scaledBounds.y / shipZoom ),
+					(int)Math.round( scaledBounds.width / shipZoom ),
+					(int)Math.round( scaledBounds.height / shipZoom )
+				) );
 				mobileRef.fireReferenceChange();
 
 				return false;
@@ -3511,6 +3631,23 @@ public class SavedGameFloorplanPanel extends JPanel {
 		shipBundle.getCrewRefs().remove( crewRef );
 		shipPanel.revalidate();
 		shipViewport.repaint();
+	}
+
+	private static class ScaledImageLabel extends JLabel {
+		private BufferedImage image = null;
+
+		public void setImage( BufferedImage image ) {
+			this.image = image;
+			repaint();
+		}
+
+		@Override
+		public void paintComponent( Graphics g ) {
+			super.paintComponent( g );
+			if ( image != null ) {
+				g.drawImage( image, 0, 0, getWidth(), getHeight(), this );
+			}
+		}
 	}
 
 	private void showCrewEditor( final ShipBundle shipBundle, final SpriteReference<CrewState> crewRef ) {

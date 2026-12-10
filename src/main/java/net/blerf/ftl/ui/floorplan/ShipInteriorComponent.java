@@ -76,6 +76,8 @@ public class ShipInteriorComponent extends JComponent {
 
 		Graphics2D g2d = (Graphics2D)g.create();
 		try {
+			Dimension preferredSize = getPreferredSize();
+			g2d.scale( getWidth()/(double)preferredSize.width, getHeight()/(double)preferredSize.height );
 			g2d.translate( margin, margin );  // Paint as if the fudge weren't there.
 
 			Map<Integer, ShipLayoutRoom> layoutRoomMap = shipLayout.getRoomMap();
