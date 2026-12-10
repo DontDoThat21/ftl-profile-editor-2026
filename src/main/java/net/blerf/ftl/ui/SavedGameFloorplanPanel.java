@@ -20,6 +20,7 @@ import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.ItemEvent;
 import java.awt.event.ItemListener;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
@@ -32,6 +33,7 @@ import java.util.ListIterator;
 import java.util.Map;
 import java.util.TreeMap;
 import javax.swing.BorderFactory;
+import javax.swing.AbstractAction;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -48,10 +50,13 @@ import javax.swing.JSeparator;
 import javax.swing.JSlider;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 import javax.swing.event.ChangeEvent;
 import javax.swing.event.ChangeListener;
 import javax.swing.event.MouseInputAdapter;
+import javax.swing.text.JTextComponent;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -181,6 +186,9 @@ public class SavedGameFloorplanPanel extends JPanel {
 	private SpriteSelector miscSelector = null;
 	private SquareSelector<FloorplanCoord> squareSelector = null;
 
+	private ShipBundle selectedCrewBundle = null;
+	private SpriteReference<CrewState> selectedCrewRef = null;
+
 
 
 	public SavedGameFloorplanPanel( FTLFrame frame ) {
@@ -188,8 +196,8 @@ public class SavedGameFloorplanPanel extends JPanel {
 		this.frame = frame;
 
 		shipPanel = new JLayeredPane();
-		shipPanel.setBackground( new Color( 212, 208, 200 ) );
 		shipPanel.setOpaque( true );
+		applyTheme();
 		shipPanel.setPreferredSize( new Dimension( 50, 50 ) );
 
 		sidePanel = new JPanel();
@@ -211,6 +219,9 @@ public class SavedGameFloorplanPanel extends JPanel {
 				// Left-click triggers callback. Other buttons cancel.
 
 				if ( e.getButton() == MouseEvent.BUTTON1 ) {
+					if ( e.getClickCount() == 2 && showRoomEditorAt( e.getPoint() ) ) {
+						return;
+					}
 					if ( !defaultSelector.isCurrentSpriteValid() ) return;
 					boolean keepSelecting = false;
 					SpriteSelectionCallback callback = defaultSelector.getCallback();
@@ -507,57 +518,67 @@ public class SavedGameFloorplanPanel extends JPanel {
 				}
 				else if ( source == resetOxygenBtn ) {
 					clearSidePanel();
-					for ( SpriteReference<RoomState> roomRef : playerBundle.getRoomRefs() ) {
-						if ( roomRef.get().getOxygen() != 100 ) {
-							roomRef.get().setOxygen( 100 );
-							roomRef.fireReferenceChange();
+					for ( ShipBundle bundle : shipBundles ) {
+						for ( SpriteReference<RoomState> roomRef : bundle.getRoomRefs() ) {
+							if ( roomRef.get().getOxygen() != 100 ) {
+								roomRef.get().setOxygen( 100 );
+								roomRef.fireReferenceChange();
+							}
 						}
 					}
 					shipViewport.repaint();
 				}
 				else if ( source == resetSystemsBtn ) {
 					clearSidePanel();
-					for ( SpriteReference<SystemState> systemRef : playerBundle.getSystemRefs() ) {
-						systemRef.get().setDamagedBars( 0 );
-						systemRef.get().setIonizedBars( 0 );
-						systemRef.get().setRepairProgress( 0 );
-						systemRef.get().setDamageProgress( 0 );
-						systemRef.get().setDeionizationTicks( Integer.MIN_VALUE );
-						systemRef.get().setTemporaryCapacityCap( 1000 );
-						systemRef.get().setTemporaryCapacityLoss( 0 );
-						systemRef.get().setTemporaryCapacityDivisor( 1 );
-						systemRef.fireReferenceChange();
+					for ( ShipBundle bundle : shipBundles ) {
+						for ( SpriteReference<SystemState> systemRef : bundle.getSystemRefs() ) {
+							systemRef.get().setDamagedBars( 0 );
+							systemRef.get().setIonizedBars( 0 );
+							systemRef.get().setRepairProgress( 0 );
+							systemRef.get().setDamageProgress( 0 );
+							systemRef.get().setDeionizationTicks( Integer.MIN_VALUE );
+							systemRef.get().setTemporaryCapacityCap( 1000 );
+							systemRef.get().setTemporaryCapacityLoss( 0 );
+							systemRef.get().setTemporaryCapacityDivisor( 1 );
+							systemRef.fireReferenceChange();
+						}
 					}
 					shipViewport.repaint();
 				}
 				else if ( source == resetIntrudersBtn ) {
 					clearSidePanel();
-					for ( ListIterator<SpriteReference<CrewState>> it = playerBundle.getCrewRefs().listIterator(); it.hasNext(); ) {
-						SpriteReference<CrewState> crewRef = it.next();
+					for ( ShipBundle bundle : shipBundles ) {
+						for ( ListIterator<SpriteReference<CrewState>> it = bundle.getCrewRefs().listIterator(); it.hasNext(); ) {
+							SpriteReference<CrewState> crewRef = it.next();
 
-						if ( !crewRef.get().isPlayerControlled() ) {
-							CrewSprite crewSprite = crewRef.getSprite( CrewSprite.class );
-							shipPanel.remove( crewSprite );
-							playerBundle.getCrewSprites().remove( crewSprite );
-							it.remove();
+							if ( crewRef.get().isPlayerControlled() != bundle.isPlayerControlled() ) {
+								CrewSprite crewSprite = crewRef.getSprite( CrewSprite.class );
+								shipPanel.remove( crewSprite );
+								bundle.getCrewSprites().remove( crewSprite );
+								it.remove();
+							}
 						}
 					}
 					shipViewport.repaint();
 				}
 				else if ( source == resetBreachesBtn ) {
 					clearSidePanel();
-					for ( BreachSprite breachSprite : playerBundle.getBreachSprites() ) {
-						shipPanel.remove( breachSprite );
+					for ( ShipBundle bundle : shipBundles ) {
+						for ( BreachSprite breachSprite : bundle.getBreachSprites() ) {
+							shipPanel.remove( breachSprite );
+						}
+						bundle.getBreachSprites().clear();
 					}
-					playerBundle.getBreachSprites().clear();
 					shipViewport.repaint();
 				}
 				else if ( source == resetFiresBtn ) {
 					clearSidePanel();
-					for ( FireSprite fireSprite : playerBundle.getFireSprites() ) {
-						shipPanel.remove( fireSprite );
+					for ( ShipBundle bundle : shipBundles ) {
+						for ( FireSprite fireSprite : bundle.getFireSprites() ) {
+							shipPanel.remove( fireSprite );
+						}
+						bundle.getFireSprites().clear();
 					}
-					playerBundle.getFireSprites().clear();
 					shipViewport.repaint();
 				}
 				else if ( source == otherGeneralBtn ) {
@@ -595,6 +616,22 @@ public class SavedGameFloorplanPanel extends JPanel {
 
 		otherGeneralBtn.addMouseListener( new StatusbarMouseListener( frame, "Edit the ship's name, hull, and supplies." ) );
 		otherAugmentsBtn.addMouseListener( new StatusbarMouseListener( frame, "Edit Augments." ) );
+
+		String removeCrewAction = "removeSelectedCrew";
+		AbstractAction removeCrew = new AbstractAction() {
+			@Override
+			public void actionPerformed( ActionEvent e ) {
+				if ( !SavedGameFloorplanPanel.this.isShowing() ) return;
+				Component focusOwner = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+				if ( focusOwner instanceof JTextComponent ) return;
+				removeSelectedCrew();
+			}
+		};
+		this.getInputMap( JComponent.WHEN_IN_FOCUSED_WINDOW ).put(
+			KeyStroke.getKeyStroke( KeyEvent.VK_DELETE, 0 ), removeCrewAction );
+		this.getInputMap( JComponent.WHEN_IN_FOCUSED_WINDOW ).put(
+			KeyStroke.getKeyStroke( KeyEvent.VK_BACK_SPACE, 0 ), removeCrewAction );
+		this.getActionMap().put( removeCrewAction, removeCrew );
 
 		JPanel centerPanel = new JPanel( new GridBagLayout() );
 
@@ -644,6 +681,13 @@ public class SavedGameFloorplanPanel extends JPanel {
 		this.add( sideScroll, BorderLayout.EAST );
 
 		fitViewToViewport();
+	}
+
+	public void applyTheme() {
+		Color floorplanBackground = UIManager.getColor( ThemeManager.FLOORPLAN_BACKGROUND );
+		if ( floorplanBackground == null ) floorplanBackground = new Color( 212, 208, 200 );
+		shipPanel.setBackground( floorplanBackground );
+		shipPanel.repaint();
 	}
 
 	private void addBundle( ShipBundle shipBundle, ShipState shipState, boolean playerControlled ) {
@@ -1340,6 +1384,20 @@ public class SavedGameFloorplanPanel extends JPanel {
 		squareSelector.setVisible( true );
 	}
 
+	private boolean showRoomEditorAt( Point point ) {
+		for ( ShipBundle bundle : shipBundles ) {
+			for ( Map.Entry<Rectangle, FloorplanCoord> entry : bundle.getSquareRegionCoordMap().entrySet() ) {
+				if ( entry.getKey().contains( point ) ) {
+					FloorplanCoord squareCoord = entry.getValue();
+					SpriteReference<RoomState> roomRef = bundle.getRoomRefs().get( squareCoord.roomId );
+					showRoomEditor( bundle, roomRef, squareCoord.squareId );
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
 	private void selectSystem() {
 		if ( ftlConstants instanceof AdvancedFTLConstants ) {  // TODO: Remove this.
 			JOptionPane.showMessageDialog( frame, "System editing is not possible yet for Advanced Edition saved games.\n\nHowever, stores (Sector Map tab) can be edited.", "Work in Progress", JOptionPane.WARNING_MESSAGE );
@@ -1563,7 +1621,7 @@ public class SavedGameFloorplanPanel extends JPanel {
 				Point center = squareSelector.getSquareCenter();
 				CrewState crewState = new CrewState();
 				crewState.setHealth( crewState.getRace().getMaxHealth() );
-				crewState.setPlayerControlled( true );
+				crewState.setPlayerControlled( shipBundle.isPlayerControlled() );
 				crewState.setRoomId( squareCoord.roomId );
 				crewState.setRoomSquare( squareCoord.squareId );
 				crewState.setSpriteX( center.x - shipBundle.getOriginX() );
@@ -2101,6 +2159,8 @@ public class SavedGameFloorplanPanel extends JPanel {
 	}
 
 	private void clearSidePanel() {
+		selectedCrewBundle = null;
+		selectedCrewRef = null;
 		sideScroll.setVisible( false );
 		sidePanel.removeAll();
 
@@ -3397,14 +3457,14 @@ public class SavedGameFloorplanPanel extends JPanel {
 
 		String title = "Select Crew";
 
-		final ShipBundle shipBundle = playerBundle;  // TODO: Select ship!
-
 		final FieldEditorPanel editorPanel = new FieldEditorPanel( false );
 		editorPanel.addRow( CREW, FieldEditorPanel.ContentType.COMBO );
 
-		for ( SpriteReference<CrewState> crewRef : shipBundle.getCrewRefs() ) {
-			CrewSprite crewSprite = crewRef.getSprite( CrewSprite.class );
-			editorPanel.getCombo( CREW ).addItem( crewSprite );
+		for ( ShipBundle shipBundle : shipBundles ) {
+			for ( SpriteReference<CrewState> crewRef : shipBundle.getCrewRefs() ) {
+				CrewSprite crewSprite = crewRef.getSprite( CrewSprite.class );
+				editorPanel.getCombo( CREW ).addItem( crewSprite );
+			}
 		}
 
 		final Runnable applyCallback = new Runnable() {
@@ -3413,7 +3473,8 @@ public class SavedGameFloorplanPanel extends JPanel {
 				Object crewObj = editorPanel.getCombo( CREW ).getSelectedItem();
 				if ( crewObj instanceof CrewSprite ) {
 					SpriteReference<CrewState> crewRef = ((CrewSprite)crewObj).getReference();
-					showCrewEditor( shipBundle, crewRef );
+					ShipBundle shipBundle = findCrewBundle( crewRef );
+					if ( shipBundle != null ) showCrewEditor( shipBundle, crewRef );
 				}
 			}
 		};
@@ -3428,6 +3489,28 @@ public class SavedGameFloorplanPanel extends JPanel {
 		addSidePanelNote( notice );
 
 		showSidePanel();
+	}
+
+	private ShipBundle findCrewBundle( SpriteReference<CrewState> crewRef ) {
+		for ( ShipBundle shipBundle : shipBundles ) {
+			if ( shipBundle.getCrewRefs().contains( crewRef ) ) return shipBundle;
+		}
+		return null;
+	}
+
+	private void removeSelectedCrew() {
+		ShipBundle shipBundle = selectedCrewBundle;
+		SpriteReference<CrewState> crewRef = selectedCrewRef;
+		if ( shipBundle == null || crewRef == null ) return;
+		if ( !shipBundle.getCrewRefs().contains( crewRef ) ) return;
+
+		clearSidePanel();
+		CrewSprite crewSprite = crewRef.getSprite( CrewSprite.class );
+		shipPanel.remove( crewSprite );
+		shipBundle.getCrewSprites().remove( crewSprite );
+		shipBundle.getCrewRefs().remove( crewRef );
+		shipPanel.revalidate();
+		shipViewport.repaint();
 	}
 
 	private void showCrewEditor( final ShipBundle shipBundle, final SpriteReference<CrewState> crewRef ) {
@@ -3783,12 +3866,9 @@ public class SavedGameFloorplanPanel extends JPanel {
 		removeBtn.addActionListener(new ActionListener() {
 			@Override
 			public void actionPerformed( ActionEvent e ) {
-				clearSidePanel();
-				CrewSprite crewSprite = crewRef.getSprite( CrewSprite.class );
-
-				shipPanel.remove( crewSprite );
-				shipBundle.getCrewSprites().remove( crewSprite );
-				shipBundle.getCrewRefs().remove( crewRef );
+				selectedCrewBundle = shipBundle;
+				selectedCrewRef = crewRef;
+				removeSelectedCrew();
 			}
 		});
 
@@ -3802,5 +3882,7 @@ public class SavedGameFloorplanPanel extends JPanel {
 		addSidePanelNote( notice );
 
 		showSidePanel();
+		selectedCrewBundle = shipBundle;
+		selectedCrewRef = crewRef;
 	}
 }

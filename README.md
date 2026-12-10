@@ -39,6 +39,11 @@ Usage
 <br /><br />
 * Continue playing FTL.
 
+When running from a source build on any platform, use Java 8 or newer:
+
+* `mvn package`
+* `java -jar target/FTLProfileEditor.jar`
+
 
 Requirements
 ------------

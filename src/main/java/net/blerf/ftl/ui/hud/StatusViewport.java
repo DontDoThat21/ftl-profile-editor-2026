@@ -9,10 +9,12 @@ import java.awt.font.LineMetrics;
 import java.util.ArrayList;
 import javax.swing.JComponent;
 import javax.swing.JViewport;
+import javax.swing.UIManager;
+
+import net.blerf.ftl.ui.ThemeManager;
 
 
 public class StatusViewport extends JViewport {
-	private Color statusBgColor = new Color( 212, 208, 200 );
 	private String statusString = null;
 
 	public void setStatusString( String s ) {
@@ -35,9 +37,11 @@ public class StatusViewport extends JViewport {
 			int statusHeight = (int)lineMetrics.getAscent() + (int)lineMetrics.getDescent();
 			int statusX = 8;
 			int statusY = statusHeight + 6;
-			g2d.setColor( statusBgColor );
+			Color statusBackground = UIManager.getColor( ThemeManager.STATUS_BACKGROUND );
+			if ( statusBackground == null ) statusBackground = new Color( 212, 208, 200 );
+			g2d.setColor( statusBackground );
 			g2d.fillRect( statusX-3, statusY-((int)lineMetrics.getAscent())-3, statusWidth+6, statusHeight+6 );
-			g2d.setColor( Color.BLACK );
+			g2d.setColor( UIManager.getColor( "Label.foreground" ) );
 			g2d.drawString( statusString, statusX, statusY );
 		}
 

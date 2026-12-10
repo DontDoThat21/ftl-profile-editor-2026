@@ -17,6 +17,7 @@ public class EditorConfig {
 	public static final String FTL_DATS_PATH = "ftl_dats_path";
 	public static final String UPDATE_APP = "update_app";
 	public static final String USE_DEFAULT_UI = "use_default_ui";
+	public static final String DARK_MODE = "dark_mode";
 	public static final String APP_UPDATE_TIMESTAMP = "app_update_timestamp";
 	public static final String APP_UPDATE_ETAG = "app_update_etag";
 	public static final String APP_UPDATE_AVAILABLE = "app_update_available";
@@ -77,6 +78,7 @@ public class EditorConfig {
 
 			userFieldsMap.put( FTL_DATS_PATH,       "The path to FTL's resources folder. If invalid, you'll be prompted." );
 			userFieldsMap.put( USE_DEFAULT_UI,      "If true, no attempt will be made to resemble a native GUI. Default: false." );
+			userFieldsMap.put( DARK_MODE,           "If true, use the dark application theme. Default: false." );
 			userFieldsMap.put( UPDATE_APP,          "If a number greater than 0, check for newer app versions every N days." );
 
 			appFieldsMap.put( APP_UPDATE_TIMESTAMP, "Last update check's timestamp." );

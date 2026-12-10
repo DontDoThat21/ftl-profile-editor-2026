@@ -29,6 +29,7 @@ import net.blerf.ftl.core.EditorConfig;
 import net.blerf.ftl.parser.DataManager;
 import net.blerf.ftl.parser.DefaultDataManager;
 import net.blerf.ftl.ui.FTLFrame;
+import net.blerf.ftl.ui.ThemeManager;
 
 
 public class FTLProfileEditor {
@@ -101,6 +102,7 @@ public class FTLProfileEditor {
 			props.setProperty( EditorConfig.FTL_DATS_PATH, "" );  // Prompt.
 			props.setProperty( EditorConfig.UPDATE_APP, "" );     // Prompt.
 			props.setProperty( EditorConfig.USE_DEFAULT_UI, "false" );
+			props.setProperty( EditorConfig.DARK_MODE, "false" );
 			// "app_update_timestamp" doesn't have a default.
 			// "app_update_etag" doesn't have a default.
 			// "app_update_available" doesn't have a default.
@@ -169,6 +171,8 @@ public class FTLProfileEditor {
 			else {
 					log.debug( "Using default Look and Feel" );
 			}
+
+			ThemeManager.setDarkMode( "true".equals( appConfig.getProperty( EditorConfig.DARK_MODE, "false" ) ) );
 
 			// FTL Resources Path.
 			File datsDir = null;

@@ -7,6 +7,7 @@ import java.awt.Desktop;
 import java.awt.Font;
 import java.awt.Insets;
 import java.awt.Point;
+import java.awt.Window;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.WindowAdapter;
@@ -41,6 +42,7 @@ import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
+import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JDialog;
 import javax.swing.JEditorPane;
 import javax.swing.JFileChooser;
@@ -48,6 +50,7 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JToolBar;
@@ -93,6 +96,7 @@ import net.blerf.ftl.ui.SavedGameSectorTreePanel;
 import net.blerf.ftl.ui.SavedGameStateVarsPanel;
 import net.blerf.ftl.ui.Statusbar;
 import net.blerf.ftl.ui.StatusbarMouseListener;
+import net.blerf.ftl.ui.ThemeManager;
 
 
 public class FTLFrame extends JFrame implements ActionListener, Statusbar, Thread.UncaughtExceptionHandler {
@@ -450,6 +454,9 @@ public class FTLFrame extends JFrame implements ActionListener, Statusbar, Threa
 
 		toolbar.add( Box.createHorizontalGlue() );
 
+		JButton profileSettingsBtn = createSettingsButton();
+		toolbar.add( profileSettingsBtn );
+
 		JButton profileAboutBtn = createAboutButton();
 		toolbar.add( profileAboutBtn );
 
@@ -501,12 +508,56 @@ public class FTLFrame extends JFrame implements ActionListener, Statusbar, Threa
 
 		toolbar.add( Box.createHorizontalGlue() );
 
+		JButton gameStateSettingsBtn = createSettingsButton();
+		toolbar.add( gameStateSettingsBtn );
+
 		JButton gameStateAboutBtn = createAboutButton();
 		toolbar.add( gameStateAboutBtn );
 
 		JButton gameStateUpdatesBtn = createUpdatesButton();
 		updatesButtonList.add( gameStateUpdatesBtn );
 		toolbar.add( gameStateUpdatesBtn );
+	}
+
+	public JButton createSettingsButton() {
+		final JButton settingsButton = new JButton( "Settings" );
+		final JPopupMenu settingsMenu = new JPopupMenu();
+		final JCheckBoxMenuItem darkModeItem = new JCheckBoxMenuItem( "Dark Mode" );
+		darkModeItem.setSelected( "true".equals( appConfig.getProperty( EditorConfig.DARK_MODE, "false" ) ) );
+		settingsMenu.add( darkModeItem );
+
+		darkModeItem.addItemListener(new java.awt.event.ItemListener() {
+			@Override
+			public void itemStateChanged( java.awt.event.ItemEvent e ) {
+				boolean darkMode = darkModeItem.isSelected();
+				appConfig.setProperty( EditorConfig.DARK_MODE, Boolean.toString( darkMode ) );
+				applyApplicationTheme( darkMode );
+			}
+		});
+
+		settingsButton.addActionListener(new ActionListener() {
+			@Override
+			public void actionPerformed( ActionEvent e ) {
+				settingsMenu.show( settingsButton, 0, settingsButton.getHeight() );
+			}
+		});
+		settingsButton.addMouseListener( new StatusbarMouseListener( this, "Open editor settings." ) );
+		return settingsButton;
+	}
+
+	private void applyApplicationTheme( boolean darkMode ) {
+		ThemeManager.setDarkMode( darkMode );
+
+		for ( Window window : Window.getWindows() ) {
+			SwingUtilities.updateComponentTreeUI( window );
+			window.invalidate();
+			window.validate();
+			window.repaint();
+		}
+
+		profileDumpPanel.applyTheme();
+		savedGameDumpPanel.applyTheme();
+		savedGameFloorplanPanel.applyTheme();
 	}
 
 	public JButton createAboutButton() {

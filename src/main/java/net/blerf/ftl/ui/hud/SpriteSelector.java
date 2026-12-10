@@ -10,6 +10,9 @@ import java.util.ArrayList;
 import java.util.List;
 import javax.swing.JComponent;
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
+
+import net.blerf.ftl.ui.ThemeManager;
 
 
 /**
@@ -28,9 +31,6 @@ public class SpriteSelector extends JComponent {
 	private Point mousePoint = new Point( -1, -1 );
 	private JComponent currentSprite = null;
 	private boolean paintDescription = false;
-	private Color descriptionBgColor = new Color( 212, 208, 200 );
-
-
 	public SpriteSelector() {
 	}
 
@@ -129,9 +129,11 @@ public class SpriteSelector extends JComponent {
 				int descHeight = (int)lineMetrics.getAscent() + (int)lineMetrics.getDescent();
 				int descX = 8;
 				int descY = descHeight + 6;
-				g2d.setColor( descriptionBgColor );
+				Color statusBackground = UIManager.getColor( ThemeManager.STATUS_BACKGROUND );
+				if ( statusBackground == null ) statusBackground = new Color( 212, 208, 200 );
+				g2d.setColor( statusBackground );
 				g2d.fillRect( descX-3, descY-((int)lineMetrics.getAscent())-3, descWidth+6, descHeight+6 );
-				g2d.setColor( Color.BLACK );
+				g2d.setColor( UIManager.getColor( "Label.foreground" ) );
 				g2d.drawString( desc, descX, descY );
 			}
 		}
